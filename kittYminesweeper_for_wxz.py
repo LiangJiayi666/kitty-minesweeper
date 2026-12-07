@@ -1,11 +1,15 @@
-"""猫猫扫雷：本地 Web 服务端与核心扫雷引擎。"""
+"""猫猫扫雷：纯 Python 标准库本地 Web 服务端与核心扫雷引擎。"""
 
 import argparse
+from collections import deque
+import csv
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 from pathlib import Path
+import random
 import sys
 from tempfile import NamedTemporaryFile
 import threading
@@ -13,22 +17,16 @@ from time import monotonic
 from urllib.parse import parse_qs, urlparse
 import webbrowser
 
-import numpy as np
-import pandas as pd
-
 
 ASSET_FILES = frozenset({'show.gif', 'bomb.gif', 'meow.gif', 'ljoy.gif'})
 
 
-def _build_seek_matrix(size):
-    seek = np.eye(size, dtype=int)
-    if size > 1:
-        seek += np.eye(size, k=1, dtype=int) + np.eye(size, k=-1, dtype=int)
-    return seek
+def _zero_grid(size):
+    return [[0] * size for _ in range(size)]
 
 
 class Minesweeper:
-    """正方形扫雷核心引擎与持久化（单旗型：未标 / 旗帜）。"""
+    """正方形扫雷核心引擎与持久化（单旗型：未标 / 旗帜，零第三方依赖）。"""
 
     PLAIN, FLAG = 0, 1
 
@@ -51,13 +49,10 @@ class Minesweeper:
         self.win = 0
         self.hit_cell = None
 
-        self.seek = None
-        self.mine = None
-        self.clue = None
-        self.zero = None
-        self.show = None
-        self.flag0 = None
-        self.flag = None
+        self.mine = []
+        self.clue = []
+        self.show = []
+        self.flag = []
 
         self.elapsed_time = 0
         self.running = False
@@ -71,13 +66,10 @@ class Minesweeper:
 
     def reset_board_state(self):
         with self._lock:
-            self.seek = _build_seek_matrix(self.size)
-            self.mine = np.zeros((self.size, self.size), dtype=int)
-            self.clue = np.zeros_like(self.mine)
-            self.zero = np.ones_like(self.mine)
-            self.show = np.zeros_like(self.mine)
-            self.flag0 = np.zeros_like(self.mine)
-            self.flag = self.flag0.copy()
+            self.mine = _zero_grid(self.size)
+            self.clue = _zero_grid(self.size)
+            self.show = _zero_grid(self.size)
+            self.flag = _zero_grid(self.size)
             self.hit_cell = None
 
     def set_difficulty(self, mode='e', size=None, mine_number=None):
@@ -96,9 +88,9 @@ class Minesweeper:
                 next_mines = int(mine_number)
             except (TypeError, ValueError) as exc:
                 raise ValueError('边长和雷数必须为整数。') from exc
-            if str(size).strip() != str(next_size) and not isinstance(size, int):
+            if not isinstance(size, int) and str(size).strip() != str(next_size):
                 raise ValueError('边长必须为整数。')
-            if str(mine_number).strip() != str(next_mines) and not isinstance(mine_number, int):
+            if not isinstance(mine_number, int) and str(mine_number).strip() != str(next_mines):
                 raise ValueError('雷数必须为整数。')
             if next_size < 4:
                 raise ValueError('为保证任意首击的九宫格安全，边长请输入至少4的整数。')
@@ -118,53 +110,57 @@ class Minesweeper:
     def start(self, size=15, mine_number=40, x=0, y=0):
         if size <= 0 or not (0 <= x < size and 0 <= y < size) or mine_number < 0:
             raise ValueError('棋盘大小、雷数或首击位置无效。')
-        safe = np.zeros((size, size), dtype=bool)
-        safe[max(0, x - 1):x + 2, max(0, y - 1):y + 2] = True
-        candidates = np.flatnonzero(~safe.ravel())
+        safe = {
+            (r, c)
+            for r in range(max(0, x - 1), min(size, x + 2))
+            for c in range(max(0, y - 1), min(size, y + 2))
+        }
+        candidates = [
+            (r, c)
+            for r in range(size)
+            for c in range(size)
+            if (r, c) not in safe
+        ]
         if mine_number > len(candidates):
             raise ValueError('雷数过多，无法保证首次点击及周围八格安全。')
         with self._lock:
             self.size = size
             self.mine_number = mine_number
-            self.seek = _build_seek_matrix(size)
-            self.mine = np.zeros((size, size), dtype=int)
-            mine_list = np.random.choice(candidates, size=mine_number, replace=False)
-            self.mine.ravel()[mine_list] = 1
-            self.clue = self.seek @ self.mine @ self.seek
-            self.zero = 1 - np.sign(self.clue)
-            self.show = np.zeros_like(self.mine)
+            self.mine = _zero_grid(size)
+            self.clue = _zero_grid(size)
+            for mr, mc in random.sample(candidates, mine_number):
+                self.mine[mr][mc] = 1
+                for nr in range(max(0, mr - 1), min(size, mr + 2)):
+                    for nc in range(max(0, mc - 1), min(size, mc + 2)):
+                        self.clue[nr][nc] += 1
+            self.show = _zero_grid(size)
 
     def sweep(self, x=0, y=0):
         with self._lock:
-            if self.ended or self.win or self.is_flagged(x, y) or self.show[x, y]:
+            if self.ended or self.win or self.is_flagged(x, y) or self.show[x][y]:
                 return 0
-            if self.mine[x, y] != 0:
+            if self.mine[x][y] != 0:
                 return 1
-            if self.clue[x, y] != 0:
-                self.show[x, y] = 1
+            if self.clue[x][y] != 0:
+                self.show[x][y] = 1
                 return 0
 
-            showadd = np.zeros_like(self.show)
-            showadd[x, y] = 1
-            while True:
-                temp = np.sign(self.seek @ (showadd * self.zero) @ self.seek)
-                temp[self.flag == self.FLAG] = 0
-                temp = np.maximum(temp, showadd)
-                if np.array_equal(temp, showadd):
-                    break
-                showadd = temp
-            self.show = np.maximum(self.show, temp)
+            self.show[x][y] = 1
+            pending = deque([(x, y)])
+            while pending:
+                cr, cc = pending.popleft()
+                if self.clue[cr][cc] != 0:
+                    continue
+                for nr, nc in self._neighbors(cr, cc):
+                    if not self.show[nr][nc] and self.flag[nr][nc] != self.FLAG:
+                        self.show[nr][nc] = 1
+                        if self.clue[nr][nc] == 0:
+                            pending.append((nr, nc))
             return 0
 
     def _validate_coord(self, row, col):
-        if (
-            isinstance(row, bool)
-            or isinstance(col, bool)
-            or not isinstance(row, (int, np.integer))
-            or not isinstance(col, (int, np.integer))
-        ):
+        if isinstance(row, bool) or isinstance(col, bool) or not isinstance(row, int) or not isinstance(col, int):
             raise TypeError('行、列必须为整数。')
-        row, col = int(row), int(col)
         if not (0 <= row < self.size and 0 <= col < self.size):
             raise IndexError('行、列超出棋盘范围。')
         return row, col
@@ -182,7 +178,7 @@ class Minesweeper:
             self.running = False
 
     def is_flagged(self, x, y):
-        return bool(self.flag[x, y] == self.FLAG)
+        return self.flag[x][y] == self.FLAG
 
     def _neighbors(self, x, y):
         return [
@@ -196,16 +192,18 @@ class Minesweeper:
         """对周围未开格数恰好等于数字的已开格，自动为全部未开邻格标雷。"""
         if not self.started or self.ended or self.win:
             return 0
-        unopened = (self.show == 0).astype(int)
-        unopened_neighbors = self.seek @ unopened @ self.seek
-        saturated = (self.show > 0) & (self.clue > 0) & (unopened_neighbors == self.clue)
-        if not np.any(saturated):
-            return 0
-        must_flag = (self.seek @ saturated.astype(int) @ self.seek) > 0
-        newly_flagged = must_flag & (self.show == 0) & (self.flag == self.PLAIN)
-        count = int(np.count_nonzero(newly_flagged))
-        if count > 0:
-            self.flag[newly_flagged] = self.FLAG
+        count = 0
+        for r in range(self.size):
+            for c in range(self.size):
+                clue = self.clue[r][c]
+                if not self.show[r][c] or clue <= 0:
+                    continue
+                unopened = [(nr, nc) for nr, nc in self._neighbors(r, c) if not self.show[nr][nc]]
+                if len(unopened) == clue:
+                    for nr, nc in unopened:
+                        if self.flag[nr][nc] == self.PLAIN:
+                            self.flag[nr][nc] = self.FLAG
+                            count += 1
         return count
 
     def set_auto_flag(self, enabled):
@@ -224,17 +222,28 @@ class Minesweeper:
             return flagged
 
     def _finalize_reveal(self, x, y, hit_mine):
-        self.flag[self.show > 0] = self.PLAIN
+        for r in range(self.size):
+            for c in range(self.size):
+                if self.show[r][c]:
+                    self.flag[r][c] = self.PLAIN
         if hit_mine:
             self.ended = 1
             self.hit_cell = (x, y)
             self.stop_timer()
             self.board_seq += 1
             return
-        if np.all((self.show > 0) | (self.mine > 0)):
+        won = all(
+            self.show[r][c] or self.mine[r][c]
+            for r in range(self.size)
+            for c in range(self.size)
+        )
+        if won:
             self.win = 1
             self.stop_timer()
-            self.flag[self.mine > 0] = self.FLAG
+            for r in range(self.size):
+                for c in range(self.size):
+                    if self.mine[r][c]:
+                        self.flag[r][c] = self.FLAG
             self.save_score()
             self.board_seq += 1
             return
@@ -248,8 +257,8 @@ class Minesweeper:
             x, y = self._validate_coord(x, y)
             if self.ended or self.win:
                 return
-            if self.show[x, y]:
-                if self.started and self.clue[x, y] > 0:
+            if self.show[x][y]:
+                if self.started and self.clue[x][y] > 0:
                     self._chord(x, y)
                 return
             if self.is_flagged(x, y):
@@ -266,12 +275,12 @@ class Minesweeper:
 
     def _chord(self, x, y):
         neighbors = self._neighbors(x, y)
-        if sum(self.flag[r, c] == self.FLAG for r, c in neighbors) != self.clue[x, y]:
+        if sum(self.flag[r][c] == self.FLAG for r, c in neighbors) != self.clue[x][y]:
             return
         for r, c in neighbors:
             if self.ended or self.win:
                 break
-            if not self.is_flagged(r, c) and not self.show[r, c]:
+            if not self.is_flagged(r, c) and not self.show[r][c]:
                 hit = self.sweep(r, c)
                 self._finalize_reveal(r, c, bool(hit))
 
@@ -281,15 +290,15 @@ class Minesweeper:
             x, y = self._validate_coord(x, y)
             if self.ended or self.win:
                 return
-            if self.show[x, y]:
-                if enabled is None and self.started and self.clue[x, y] > 0:
+            if self.show[x][y]:
+                if enabled is None and self.started and self.clue[x][y] > 0:
                     self._chord(x, y)
                 return
             next_state = (self.FLAG if enabled else self.PLAIN) if enabled is not None else (
-                self.PLAIN if self.flag[x, y] == self.FLAG else self.FLAG
+                self.PLAIN if self.flag[x][y] == self.FLAG else self.FLAG
             )
-            if self.flag[x, y] != next_state:
-                self.flag[x, y] = next_state
+            if self.flag[x][y] != next_state:
+                self.flag[x][y] = next_state
                 self.board_seq += 1
 
     def remake(self):
@@ -310,24 +319,35 @@ class Minesweeper:
             return Path(self.honorrollmedium_auto if auto_flag else self.honorrollmedium)
         return None
 
+    @staticmethod
+    def _parse_score_rows(path):
+        """严格读取并校验成绩 CSV；异常直接抛出，调用方据此保留原文件。"""
+        with open(path, 'r', encoding='utf-8', newline='') as handle:
+            rows = list(csv.reader(handle))
+        if not rows or rows[0] != ['time', 'date']:
+            raise ValueError('成绩文件必须包含 time,date 两列，原文件已保留。')
+        parsed = []
+        for row in rows[1:]:
+            if len(row) != 2:
+                raise ValueError('成绩文件行格式异常，原文件已保留。')
+            val = float(row[0])
+            if not (math.isfinite(val) and val >= 0):
+                raise ValueError('成绩时间必须为有限的非负数，原文件已保留。')
+            parsed.append((val, row[0].strip(), row[1]))
+        return parsed
+
     def _read_leaderboard_file(self, path):
         if not path.exists():
             return [], None
         try:
-            df = pd.read_csv(path)
-            if list(df.columns) != ['time', 'date']:
-                raise ValueError('成绩文件缺少 time,date 表头')
-            times = pd.to_numeric(df['time'], errors='raise')
-            if not (np.isfinite(times).all() and (times >= 0).all()):
-                raise ValueError('成绩时间必须为有限非负数')
-            df['time'] = times
-            df = df.sort_values(by='time').head(10)
+            parsed = self._parse_score_rows(path)
+            parsed.sort(key=lambda item: item[0])
             records = [
-                {'time': round(float(row['time']), 3), 'date': str(row['date'])}
-                for _, row in df.iterrows()
+                {'time': round(item[0], 3), 'date': item[2]}
+                for item in parsed[:10]
             ]
             return records, None
-        except (OSError, ValueError, TypeError, KeyError, pd.errors.ParserError) as exc:
+        except (OSError, UnicodeDecodeError, ValueError, csv.Error) as exc:
             return [], f'{path.name} 读取异常：{exc}'
 
     def get_leaderboard(self):
@@ -349,20 +369,13 @@ class Minesweeper:
         file = self._score_file(self.mode, self.used_auto_flag)
         if file is None:
             return
-        new_df = pd.DataFrame(
-            [[self.elapsed_time / 1000, datetime.now().strftime('%Y-%m-%d %H:%M')]],
-            columns=['time', 'date'],
-        )
+        new_val = self.elapsed_time / 1000
+        new_row = (new_val, str(new_val), datetime.now().strftime('%Y-%m-%d %H:%M'))
         temporary = None
         try:
-            df = pd.read_csv(file) if file.exists() else new_df.iloc[:0]
-            if list(df.columns) != ['time', 'date']:
-                raise ValueError('成绩文件必须包含 time,date 两列，原文件已保留。')
-            times = pd.to_numeric(df['time'], errors='raise')
-            if not (np.isfinite(times).all() and (times >= 0).all()):
-                raise ValueError('成绩时间必须为有限的非负数，原文件已保留。')
-            df['time'] = times
-            df = pd.concat([df, new_df], ignore_index=True)
+            existing = self._parse_score_rows(file) if file.exists() else []
+            combined = existing + [new_row]
+            combined.sort(key=lambda item: item[0])
             # Replace only after a complete write; a failed write must not truncate history.
             with NamedTemporaryFile(
                 mode='w',
@@ -374,10 +387,13 @@ class Minesweeper:
                 delete=False,
             ) as handle:
                 temporary = Path(handle.name)
-                df.sort_values(by='time').head(10).to_csv(handle, index=False)
+                writer = csv.writer(handle, lineterminator='\n')
+                writer.writerow(['time', 'date'])
+                for _, raw_time, date_str in combined[:10]:
+                    writer.writerow([raw_time, date_str])
             temporary.replace(file)
             self.last_warning = None
-        except (OSError, ValueError, TypeError, KeyError, pd.errors.ParserError) as exc:
+        except (OSError, UnicodeDecodeError, ValueError, TypeError, csv.Error) as exc:
             self.last_warning = f'游戏已获胜，但成绩保存失败：{exc}'
             print(self.last_warning, file=sys.stderr)
         finally:
@@ -401,24 +417,24 @@ class Minesweeper:
         for r in range(self.size):
             chars = []
             for c in range(self.size):
-                if self.show[r, c]:
-                    chars.append(str(int(self.clue[r, c])))
+                if self.show[r][c]:
+                    chars.append(str(int(self.clue[r][c])))
                 elif self.ended:
-                    if self.flag[r, c] == self.FLAG:
-                        chars.append('F' if self.mine[r, c] else '!')
-                    elif self.mine[r, c]:
+                    if self.flag[r][c] == self.FLAG:
+                        chars.append('F' if self.mine[r][c] else '!')
+                    elif self.mine[r][c]:
                         chars.append('*')
                     else:
                         chars.append('?')
                 else:
-                    chars.append('F' if self.flag[r, c] == self.FLAG else '?')
+                    chars.append('F' if self.flag[r][c] == self.FLAG else '?')
             rows.append(''.join(chars))
         return rows
 
     def get_state(self, since=None):
         with self._lock:
             elapsed_ms = self._refresh_elapsed_time() if self.running else self.elapsed_time
-            flags_count = int(np.count_nonzero(self.flag == self.FLAG))
+            flags_count = sum(1 for r in range(self.size) for c in range(self.size) if self.flag[r][c] == self.FLAG)
             status = self.board_status()
             kitty = 'bomb' if self.ended else 'ljoy' if self.win else 'show'
             payload = {
@@ -466,7 +482,7 @@ class Minesweeper:
         elif kind == 'chord':
             with self._lock:
                 row, col = self._validate_coord(int(payload['row']), int(payload['col']))
-                if self.started and not self.ended and not self.win and self.show[row, col]:
+                if self.started and not self.ended and not self.win and self.show[row][col]:
                     self._chord(row, col)
         elif kind == 'restart':
             self.remake()

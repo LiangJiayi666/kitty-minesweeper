@@ -1,5 +1,6 @@
-"""Persistence, startup and distribution regression tests; real scores are untouched."""
+"""Persistence, startup and distribution regression tests (pure stdlib); real scores untouched."""
 import contextlib
+import csv
 import importlib.util
 import io
 import json
@@ -9,13 +10,17 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-import pandas as pd
-
 
 PROJECT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('minesweeper_persistence', PROJECT / 'kittYminesweeper_for_wxz.py')
 game_module = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(game_module)
+
+
+def _read_times(path):
+    with open(path, 'r', encoding='utf-8', newline='') as handle:
+        rows = list(csv.reader(handle))
+    return [float(r[0]) for r in rows[1:]]
 
 
 class PersistencePlaytest(unittest.TestCase):
@@ -35,10 +40,11 @@ class PersistencePlaytest(unittest.TestCase):
             self.game.set_difficulty(mode)
             self.game.elapsed_time = 12345
             self.game.save_score()
-            frame = pd.read_csv(filename)
-            self.assertEqual(list(frame.columns), ['time', 'date'])
-            self.assertEqual(list(frame.time), [12.345])
-            self.assertRegex(frame.date.iloc[0], r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$')
+            with open(filename, 'r', encoding='utf-8', newline='') as handle:
+                rows = list(csv.reader(handle))
+            self.assertEqual(rows[0], ['time', 'date'])
+            self.assertEqual([float(rows[1][0])], [12.345])
+            self.assertRegex(rows[1][1], r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$')
             self.assertIsNone(self.game.last_warning)
 
     def test_250_consecutive_wins_keep_fastest_ten(self):
@@ -47,16 +53,16 @@ class PersistencePlaytest(unittest.TestCase):
         for elapsed in timings:
             self.game.elapsed_time = elapsed
             self.game.save_score()
-        result = pd.read_csv(self.game.honorrolleasy)
-        self.assertEqual(result.time.tolist(), sorted(t / 1000 for t in timings)[:10])
+        self.assertEqual(_read_times(self.game.honorrolleasy), sorted(t / 1000 for t in timings)[:10])
         self.assertIsNone(self.game.last_warning)
 
     def test_old_score_precision_and_dates_retained(self):
         self.game.honorrolleasy.write_text('time,date\n1.123456,2024-12-23 10:02\n', encoding='utf-8')
         self.game.save_score()
-        result = pd.read_csv(self.game.honorrolleasy)
-        self.assertAlmostEqual(result.time.iloc[0], 1.123456)
-        self.assertEqual(result.date.iloc[0], '2024-12-23 10:02')
+        with open(self.game.honorrolleasy, 'r', encoding='utf-8', newline='') as handle:
+            rows = list(csv.reader(handle))
+        self.assertEqual(rows[1][0], '1.123456')
+        self.assertEqual(rows[1][1], '2024-12-23 10:02')
 
     def test_custom_modes_never_save(self):
         self.game.set_difficulty('c', size=10, mine_number=15)
@@ -72,7 +78,7 @@ class PersistencePlaytest(unittest.TestCase):
         self.assertIsNotNone(self.game.last_warning)
 
     def test_permission_error_warns_instead_of_crashing(self):
-        with patch.object(pd.DataFrame, 'to_csv', side_effect=PermissionError('read only')), \
+        with patch.object(game_module.csv, 'writer', side_effect=PermissionError('read only')), \
              contextlib.redirect_stderr(io.StringIO()):
             self.game.save_score()
         self.assertIn('成绩保存失败', self.game.last_warning)
@@ -81,14 +87,11 @@ class PersistencePlaytest(unittest.TestCase):
         contents = 'time,date\n1.5,2024-12-23 10:02\n'
         self.game.honorrolleasy.write_text(contents, encoding='utf-8')
 
-        def partial_write(destination, **kwargs):
-            if hasattr(destination, 'write'):
-                destination.write('time,date\nBROKEN')
-            else:
-                Path(destination).write_text('time,date\nBROKEN', encoding='utf-8')
-            raise OSError('simulated disk full after partial write')
+        class BrokenWriter:
+            def writerow(self, row):
+                raise OSError('simulated disk full after partial write')
 
-        with patch.object(pd.DataFrame, 'to_csv', side_effect=partial_write), \
+        with patch.object(game_module.csv, 'writer', return_value=BrokenWriter()), \
              contextlib.redirect_stderr(io.StringIO()):
             self.game.save_score()
         self.assertIsNotNone(self.game.last_warning)
@@ -137,7 +140,7 @@ class PersistencePlaytest(unittest.TestCase):
     def test_header_only_score_accepts_new_result(self):
         self.game.honorrolleasy.write_text('time,date\n', encoding='utf-8')
         self.game.save_score()
-        self.assertEqual(pd.read_csv(self.game.honorrolleasy).time.tolist(), [12.345])
+        self.assertEqual(_read_times(self.game.honorrolleasy), [12.345])
         self.assertIsNone(self.game.last_warning)
 
     def test_non_utf8_score_warns_instead_of_crashing(self):
@@ -147,12 +150,11 @@ class PersistencePlaytest(unittest.TestCase):
         self.assertIsNotNone(self.game.last_warning)
 
     def test_auto_flag_and_manual_scores_save_to_separate_leaderboards(self):
-        # Manual game saves to honorrolleasy / honorrollmedium
         self.game.set_difficulty('e')
         self.game.elapsed_time = 25000
         self.game.used_auto_flag = False
         self.game.save_score()
-        # Mid-game auto-flag usage routes score to honorrolleasy_auto even if toggled off before win
+
         self.game.open_cell(4, 4)
         self.game.set_auto_flag(True)
         self.assertTrue(self.game.used_auto_flag)
@@ -161,7 +163,6 @@ class PersistencePlaytest(unittest.TestCase):
         self.game.elapsed_time = 10000
         self.game.save_score()
 
-        # Medium auto-flag saves to honorrollmedium_auto
         self.game.set_difficulty('m')
         self.game.set_auto_flag(True)
         self.game.elapsed_time = 30000

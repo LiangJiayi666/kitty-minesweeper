@@ -1,2 +1,1 @@
-numpy
-pandas
+# Pure Python standard library (>= 3.8); no third-party packages required.

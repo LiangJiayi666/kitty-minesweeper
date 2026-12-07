@@ -31,16 +31,10 @@
 
 ## 环境与命令行启动
 
-需要 Python 3、NumPy、pandas（仅使用 Python 标准库提供本地 Web 服务，无需额外 Web 框架或 Tkinter）。
+仅依赖 Python 3.8+ 标准库，**无需安装 `numpy`、`pandas` 或任何第三方库**（自带 `runtime/` 的免安装压缩包甚至无需本机安装 Python）。
 
 ```powershell
-python -m pip install -r requirements.txt
-```
-
-也可用命令行参数直接指定难度跳过终端输入：
-
-```powershell
-python "D:\Workspace\shelter\05_小工具与实验\扫雷\kittYminesweeper_for_wxz.py" --mode e
+python "D:\Workspace\shelter\05_小工具与实验\扫雷\kittYminesweeper_for_wxz.py"
 ```
 
 `扫雷.ipynb` 是同步的 Notebook 版本；运行 Notebook 时，工作目录需设为此项目目录，以便读取 `dashboard.html` 与 GIF 资源。
