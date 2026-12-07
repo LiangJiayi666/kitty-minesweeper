@@ -1,0 +1,33 @@
+{
+  "screen": {
+    "width": 1280,
+    "height": 720
+  },
+  "before": {
+    "custom_size": 40,
+    "mine_count": 200,
+    "requested_width": 1240,
+    "requested_height": 1242,
+    "actual_width": 1240,
+    "actual_height": 701,
+    "scrollbars": false
+  },
+  "after": {
+    "custom_size": 40,
+    "mine_count": 200,
+    "requested_width": 1217,
+    "requested_height": 599,
+    "actual_width": 1217,
+    "actual_height": 599,
+    "xview_at_bottom_right": [
+      0.03225806451612903,
+      1.0
+    ],
+    "yview_at_bottom_right": [
+      0.55,
+      1.0
+    ],
+    "scrollbars": true
+  },
+  "capture_note": "Desktop was locked. ImageGrab captured the lock screen; those invalid images were removed. Geometry is measured from real Tk widgets."
+}

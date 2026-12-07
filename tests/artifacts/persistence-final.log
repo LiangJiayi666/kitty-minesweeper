@@ -1,0 +1,22 @@
+test_250_consecutive_wins_keep_fastest_ten (test_persistence_playtest.PersistencePlaytest.test_250_consecutive_wins_keep_fastest_ten) ... ok
+test_custom_modes_never_save (test_persistence_playtest.PersistencePlaytest.test_custom_modes_never_save) ... ok
+test_empty_and_invalid_csv_warn_preserve_original (test_persistence_playtest.PersistencePlaytest.test_empty_and_invalid_csv_warn_preserve_original) ... ok
+test_header_only_score_accepts_new_result (test_persistence_playtest.PersistencePlaytest.test_header_only_score_accepts_new_result) ... ok
+test_invalid_numeric_scores_warn_and_preserve (test_persistence_playtest.PersistencePlaytest.test_invalid_numeric_scores_warn_and_preserve) ... ok
+test_missing_score_file_created_for_both_modes (test_persistence_playtest.PersistencePlaytest.test_missing_score_file_created_for_both_modes) ... ok
+test_non_numeric_existing_time_does_not_raise (test_persistence_playtest.PersistencePlaytest.test_non_numeric_existing_time_does_not_raise) ... ok
+test_non_utf8_score_warns_instead_of_crashing (test_persistence_playtest.PersistencePlaytest.test_non_utf8_score_warns_instead_of_crashing) ... ok
+test_old_score_precision_and_dates_retained (test_persistence_playtest.PersistencePlaytest.test_old_score_precision_and_dates_retained) ... ok
+test_permission_error_warns_instead_of_crashing (test_persistence_playtest.PersistencePlaytest.test_permission_error_warns_instead_of_crashing) ... ok
+test_unreadable_destination_warns_instead_of_crashing (test_persistence_playtest.PersistencePlaytest.test_unreadable_destination_warns_instead_of_crashing) ... ok
+test_arbitrary_custom_mode_and_minimum_mines (test_persistence_playtest.StartupAndDistribution.test_arbitrary_custom_mode_and_minimum_mines) ... ok
+test_default_resource_paths_resolve_against_script (test_persistence_playtest.StartupAndDistribution.test_default_resource_paths_resolve_against_script) ... ok
+test_invalid_custom_input_reprompt_and_boundary (test_persistence_playtest.StartupAndDistribution.test_invalid_custom_input_reprompt_and_boundary) ... ok
+test_notebook_source_is_synchronized (test_persistence_playtest.StartupAndDistribution.test_notebook_source_is_synchronized) ... ok
+test_presets_case_and_whitespace (test_persistence_playtest.StartupAndDistribution.test_presets_case_and_whitespace) ... ok
+test_resource_files_exist (test_persistence_playtest.StartupAndDistribution.test_resource_files_exist) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 5.946s
+
+OK

@@ -1,0 +1,40 @@
+test_100_real_widget_games_win_loss_and_terminal_lock (test_gui_playtest.GuiPlaytest.test_100_real_widget_games_win_loss_and_terminal_lock) ... ok
+test_actual_board_size_matches_selected_difficulty (test_gui_playtest.GuiPlaytest.test_actual_board_size_matches_selected_difficulty) ... ok
+test_actual_event_four_marks_protection_and_restart (test_gui_playtest.GuiPlaytest.test_actual_event_four_marks_protection_and_restart) ... ok
+test_custom_large_board_is_reachable_within_screen (test_gui_playtest.GuiPlaytest.test_custom_large_board_is_reachable_within_screen) ... ok
+test_scroll_bottom_corner_and_resize (test_gui_playtest.GuiPlaytest.test_scroll_bottom_corner_and_resize) ... ok
+test_timer_follows_wall_clock_and_cancels_on_restart (test_gui_playtest.GuiPlaytest.test_timer_follows_wall_clock_and_cancels_on_restart) ... ok
+test_1000_board_generation_and_first_clicks (test_logic_playtest.LogicPlaytest.test_1000_board_generation_and_first_clicks) ... ok
+test_200_complete_safe_games_win_and_restart (test_logic_playtest.LogicPlaytest.test_200_complete_safe_games_win_and_restart) ... ok
+test_200_losses_are_terminal (test_logic_playtest.LogicPlaytest.test_200_losses_are_terminal) ... ok
+test_300_mixed_action_games_against_independent_state_model (test_logic_playtest.LogicPlaytest.test_300_mixed_action_games_against_independent_state_model) ... ok
+test_500_flagged_flood_fills_against_queue_oracle (test_logic_playtest.LogicPlaytest.test_500_flagged_flood_fills_against_queue_oracle) ... ok
+test_correct_chord_and_yellow_flag_exclusion (test_logic_playtest.LogicPlaytest.test_correct_chord_and_yellow_flag_exclusion) ... ok
+test_four_mark_states_and_preclick_flags (test_logic_playtest.LogicPlaytest.test_four_mark_states_and_preclick_flags) ... ok
+test_invalid_generation_inputs_reject_without_mutation (test_logic_playtest.LogicPlaytest.test_invalid_generation_inputs_reject_without_mutation) ... ok
+test_too_many_or_too_few_flags_do_not_chord (test_logic_playtest.LogicPlaytest.test_too_many_or_too_few_flags_do_not_chord) ... ok
+test_wrong_confirmed_flag_causes_chord_loss (test_logic_playtest.LogicPlaytest.test_wrong_confirmed_flag_causes_chord_loss) ... ok
+test_250_consecutive_wins_keep_fastest_ten (test_persistence_playtest.PersistencePlaytest.test_250_consecutive_wins_keep_fastest_ten) ... ok
+test_custom_modes_never_save (test_persistence_playtest.PersistencePlaytest.test_custom_modes_never_save) ... ok
+test_empty_and_invalid_csv_warn_preserve_original (test_persistence_playtest.PersistencePlaytest.test_empty_and_invalid_csv_warn_preserve_original) ... ok
+test_failed_partial_write_preserves_existing_scores (test_persistence_playtest.PersistencePlaytest.test_failed_partial_write_preserves_existing_scores) ... ok
+test_header_only_score_accepts_new_result (test_persistence_playtest.PersistencePlaytest.test_header_only_score_accepts_new_result) ... ok
+test_invalid_numeric_scores_warn_and_preserve (test_persistence_playtest.PersistencePlaytest.test_invalid_numeric_scores_warn_and_preserve) ... ok
+test_missing_score_file_created_for_both_modes (test_persistence_playtest.PersistencePlaytest.test_missing_score_file_created_for_both_modes) ... ok
+test_non_numeric_existing_time_does_not_raise (test_persistence_playtest.PersistencePlaytest.test_non_numeric_existing_time_does_not_raise) ... ok
+test_non_utf8_score_warns_instead_of_crashing (test_persistence_playtest.PersistencePlaytest.test_non_utf8_score_warns_instead_of_crashing) ... ok
+test_old_score_precision_and_dates_retained (test_persistence_playtest.PersistencePlaytest.test_old_score_precision_and_dates_retained) ... ok
+test_permission_error_warns_instead_of_crashing (test_persistence_playtest.PersistencePlaytest.test_permission_error_warns_instead_of_crashing) ... ok
+test_replace_failure_preserves_existing_scores_and_cleans_temp (test_persistence_playtest.PersistencePlaytest.test_replace_failure_preserves_existing_scores_and_cleans_temp) ... ok
+test_unreadable_destination_warns_instead_of_crashing (test_persistence_playtest.PersistencePlaytest.test_unreadable_destination_warns_instead_of_crashing) ... ok
+test_arbitrary_custom_mode_and_minimum_mines (test_persistence_playtest.StartupAndDistribution.test_arbitrary_custom_mode_and_minimum_mines) ... ok
+test_default_resource_paths_resolve_against_script (test_persistence_playtest.StartupAndDistribution.test_default_resource_paths_resolve_against_script) ... ok
+test_invalid_custom_input_reprompt_and_boundary (test_persistence_playtest.StartupAndDistribution.test_invalid_custom_input_reprompt_and_boundary) ... ok
+test_notebook_source_is_synchronized (test_persistence_playtest.StartupAndDistribution.test_notebook_source_is_synchronized) ... ok
+test_presets_case_and_whitespace (test_persistence_playtest.StartupAndDistribution.test_presets_case_and_whitespace) ... ok
+test_resource_files_exist (test_persistence_playtest.StartupAndDistribution.test_resource_files_exist) ... ok
+
+----------------------------------------------------------------------
+Ran 35 tests in 129.690s
+
+OK

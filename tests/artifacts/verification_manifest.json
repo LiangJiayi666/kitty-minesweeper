@@ -1,0 +1,22 @@
+{
+  "python": "3.11.5",
+  "system": "Windows",
+  "tested_files_sha256": {
+    "kittYminesweeper_for_wxz.py": "17a928293706c3d5e2ba3d7d906d80c3265c6523fc8af445e69f67f29c3e843b",
+    "扫雷.ipynb": "c4bce7ad6d20a483780c582fb89e7e5cbe0c75be70bc5e261251cdc53f066e9d",
+    "tests/test_logic_playtest.py": "34576a0ecabeaf5c1ef4e3f800621654f0c8103000bf6fc8d78643395f1284ca",
+    "tests/test_gui_playtest.py": "1ea529b28cf0e27888e9c031f21f5db69a8fdd006582d33e1e14c9b6edc86a93",
+    "tests/test_persistence_playtest.py": "33e47f0b23ce3db37fea76c9c206e177d1cd01871fd72ebcce423ab7ae94876b"
+  },
+  "original_leaderboards": {
+    "honor_roll_easy.txt": "c09d9a3e9e57f134affcc22fe41fffabb145c0421aec5b9478531602417859f4",
+    "honor_roll_medium.txt": "37f32768de8293fec873c738766b6c07423b47af28126d04ae6b1b97d38adf1c"
+  },
+  "leaderboards_unchanged": true,
+  "final_unified_run": {
+    "tests": 35,
+    "seconds": 129.69,
+    "success": true,
+    "log": "tests/artifacts/all-final-results.log"
+  }
+}

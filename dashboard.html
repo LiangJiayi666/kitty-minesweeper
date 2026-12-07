@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>kittY 扫雷</title>
+  <style>
+    :root {
+      --bg: #e7e1f4;
+      --viewport-bg: #dcd4ee;
+      --panel: #f4f0fb;
+      --panel-2: #ede7f8;
+      --border: #cfc3e6;
+      --text: #27203b;
+      --muted: #6c618a;
+      --primary: #3b309e;
+      --primary-hover: #312787;
+      --warn: #c27803;
+      --warn-hover: #a66502;
+      --active: #5b4bb7;
+      --err: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; background: var(--bg); color: var(--text);
+      font-family: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13px; overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app { display: flex; flex-direction: column; height: 100vh; }
+
+    .kitty-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 4px; border-radius: 10px; background: #fbf9ff; border: 1px solid var(--border);
+      cursor: pointer; transition: transform .08s, border-color .14s;
+      box-shadow: 0 2px 6px rgba(59, 48, 158, .08);
+    }
+    .kitty-btn:hover { border-color: #b5a3db; background: #efe9fb; }
+    .kitty-btn:active { transform: translateY(1px); }
+    .kitty-btn img { display: block; width: 40px; height: 40px; object-fit: contain; border-radius: 6px; }
+
+    .metric {
+      display: inline-flex; align-items: baseline; gap: 8px;
+      color: var(--muted); font-weight: 500;
+    }
+    .metric-dim strong {
+      font-size: 16px; font-weight: 700; color: var(--text);
+      font-variant-numeric: tabular-nums; letter-spacing: .2px;
+    }
+    .metric-mines { font-size: 14px; }
+    .metric-mines strong {
+      font-size: 28px; line-height: 1; font-weight: 800; color: var(--primary);
+      font-variant-numeric: tabular-nums; letter-spacing: .4px;
+    }
+    .metric-timer strong {
+      font-size: 18px; font-weight: 700; color: var(--text);
+      font-variant-numeric: tabular-nums; letter-spacing: .3px;
+    }
+    .phase-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      background: #e9e2f8; color: #4c4170; border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .phase-pill.playing { background: #e0e7ff; color: #312e81; border-color: #c7d2fe; }
+    .phase-pill.won { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    .phase-pill.error { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+      padding: 8px 18px; background: var(--panel-2); border-bottom: 1px solid var(--border);
+    }
+    .group {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding-right: 10px; margin-right: 4px; border-right: 1px solid var(--border);
+    }
+    .group:last-child { border-right: none; margin-right: 0; padding-right: 0; }
+    button, select, input {
+      font-family: inherit;
+      background: #fbf9ff; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 12.5px; line-height: 1.2;
+    }
+    button {
+      cursor: pointer; font-weight: 500;
+      transition: background .14s, border-color .14s, transform .06s;
+    }
+    button:hover:not(:disabled) { background: #efe9fb; border-color: #b5a3db; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: .42; cursor: not-allowed; }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    button.active { background: var(--active); border-color: var(--active); color: #fff; font-weight: 600; }
+    button.fake-active { background: #0284c7; border-color: #0369a1; color: #fff; font-weight: 600; }
+    button.beacon-active { background: #d97706; border-color: #b45309; color: #fff; font-weight: 600; box-shadow: 0 0 0 2px rgba(251, 191, 36, .35); }
+    label.toggle-pill {
+      display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+      padding: 5px 10px; border-radius: 8px; background: #fbf9ff; border: 1px solid var(--border);
+      font-size: 12.5px; font-weight: 500; color: var(--text);
+    }
+    label.toggle-pill input { margin: 0; padding: 0; accent-color: var(--primary); }
+    input.num { width: 62px; padding: 5px 6px; text-align: center; }
+    .hidden { display: none !important; }
+
+    .main { flex: 1; min-height: 0; display: flex; position: relative; }
+    .board-area {
+      flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+    }
+    .board-header {
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px 18px;
+      padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .board-header-left {
+      display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 18px; justify-content: flex-start;
+    }
+    .board-header-center {
+      display: flex; align-items: center; justify-content: center;
+    }
+    .board-header-right {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; justify-content: flex-end;
+    }
+    .viewport {
+      flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden;
+      background: var(--viewport-bg); user-select: none;
+    }
+    canvas#board { display: block; width: 100%; height: 100%; }
+    .hud-bottom {
+      position: absolute; left: 12px; bottom: 12px; pointer-events: none;
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .hud-pill {
+      background: rgba(251, 249, 255, .92); border: 1px solid var(--border);
+      padding: 5px 10px; border-radius: 8px; font-size: 12px; color: var(--text);
+      font-variant-numeric: tabular-nums; box-shadow: 0 2px 8px rgba(49, 39, 135, .08);
+    }
+    .notice-bar {
+      position: absolute; top: 12px; right: 12px; max-width: 380px;
+      background: rgba(251, 249, 255, .96); border: 1px solid var(--primary);
+      color: var(--primary); padding: 7px 12px; border-radius: 8px; font-size: 12.5px;
+      font-weight: 500; pointer-events: none; box-shadow: 0 4px 12px rgba(49, 39, 135, .12);
+    }
+    .notice-bar.error { border-color: var(--err); color: var(--err); }
+
+    .sidebar {
+      width: 300px; max-width: 42vw; background: var(--panel); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .sidebar.collapsed { display: none; }
+    .sidebar-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600;
+    }
+    .sidebar-body {
+      flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .lb-group-title {
+      font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .3px;
+      padding: 2px 2px 0; display: flex; align-items: center; justify-content: space-between;
+    }
+    .board-card {
+      background: #fbf9ff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    }
+    .board-card.current-mode {
+      border-color: var(--primary); box-shadow: 0 0 0 1px rgba(59, 48, 158, .12);
+    }
+    .board-card h3 {
+      margin: 0 0 8px; font-size: 13px; color: var(--primary); display: flex; justify-content: space-between;
+    }
+    .board-card ol {
+      margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px;
+      font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text);
+    }
+    .board-card li { display: flex; justify-content: space-between; gap: 8px; }
+    .board-card .date { color: var(--muted); }
+    .empty-tip { color: var(--muted); font-size: 12px; margin: 0; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <div class="group">
+      <button class="primary" onclick="sendAction('restart')">😊 重开</button>
+    </div>
+
+    <div class="group">
+      <select id="diffSelect" onchange="onDiffChange()">
+        <option value="e">简单 (9×9 · 10雷)</option>
+        <option value="m">中等 (16×16 · 40雷)</option>
+        <option value="c">自定义 (正方形)</option>
+      </select>
+      <span id="customInputs" class="hidden">
+        边长 <input id="inSize" class="num" type="number" min="4" value="16" />
+        雷数 <input id="inMines" class="num" type="number" min="1" value="40" />
+      </span>
+      <button onclick="applyDifficulty()">应用难度</button>
+    </div>
+
+    <div class="group">
+      <label class="toggle-pill" title="当已翻开数字 n 周围只有 n 个未开格时，自动标雷">
+        <input id="chkAutoFlag" type="checkbox" onchange="sendAction('auto_flag', { enabled: this.checked })" />
+        自动标雷
+      </label>
+    </div>
+
+    <div class="group">
+      <button id="modePan" onclick="setInteractMode('pan')">✋ 拖拽</button>
+      <button id="modeOpen" class="active" onclick="setInteractMode('open')">🖱️ 开格</button>
+      <button id="modeFlag" onclick="setInteractMode('flag')">🚩 标旗</button>
+      <button id="modeFakeOpen" onclick="setInteractMode('fake_open')" title="仅在本地画布推演开假格，不影响真实棋局">📝 假开格</button>
+      <button id="modeFakeFlag" onclick="setInteractMode('fake_flag')" title="仅在本地画布标假旗，不影响真实棋局">🏷️ 假标旗</button>
+      <button id="btnClearFake" onclick="clearFakeMarks()" disabled title="清空所有本地假旗和假格">🧹 清假标</button>
+    </div>
+
+    <div class="group">
+      <button id="btnHighlightClosed" onclick="toggleHighlightClosed()" title="把未翻开且未标旗的格子聚光高亮显示（快捷键 H）">🔦 高亮未开</button>
+      <button onclick="fitBoard()">适应屏幕</button>
+      <button onclick="setZoom(24)">100%</button>
+      <button onclick="zoomAtCenter(1.25)">＋</button>
+      <button onclick="zoomAtCenter(0.8)">－</button>
+      <button onclick="toggleSidebar()">🏆 排行榜</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="board-area">
+      <div class="board-header">
+        <div class="board-header-left">
+          <span class="metric metric-mines">剩余雷数 <strong id="minesText">-</strong></span>
+          <span class="metric metric-dim">尺寸 <strong id="dimText">-</strong></span>
+        </div>
+        <div class="board-header-center">
+          <button id="kittyBtn" class="kitty-btn" onclick="sendAction('restart')" title="点击猫猫重新开始本局">
+            <img id="kittyImg" src="/assets/show.gif" alt="kittY" />
+          </button>
+        </div>
+        <div class="board-header-right">
+          <span class="metric metric-timer">用时 <strong id="timerText">00:00.0</strong></span>
+          <span id="phasePill" class="phase-pill">连接中…</span>
+        </div>
+      </div>
+
+      <div id="viewport" class="viewport">
+        <canvas id="board"></canvas>
+        <div class="hud-bottom">
+          <div id="hoverHud" class="hud-pill">坐标: -</div>
+          <div id="zoomHud" class="hud-pill">格子: -</div>
+        </div>
+        <div id="noticeBar" class="notice-bar hidden"></div>
+      </div>
+    </div>
+    <aside id="sidebar" class="sidebar collapsed">
+      <div class="sidebar-head">
+        <span>🏆 荣誉榜（Top 10）</span>
+        <button onclick="toggleSidebar()">隐藏</button>
+      </div>
+      <div id="leaderboardBox" class="sidebar-body">
+        <p class="empty-tip">正在加载排行榜…</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const BOARD_FONT = '"Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif';
+
+// 数字配色：偏灰的浅蓝、深黄、鲑鱼红、海军蓝、酒红、紫色、浅粉、深炭紫
+const NUM_COLORS = {
+  '1': '#5e81ac', // 偏灰的浅蓝
+  '2': '#b7791f', // 深黄
+  '3': '#e05a4f', // 鲑鱼红
+  '4': '#1e3a8a', // 海军蓝
+  '5': '#881337', // 酒红
+  '6': '#7e22ce', // 紫色
+  '7': '#e06c9f', // 浅粉
+  '8': '#3f3756'  // 深炭紫
+};
+
+const PALETTE = {
+  closedFill: '#cbbde9',      // 浅紫色未翻开区域
+  closedHi: '#ebe4fa',        // 微高光
+  closedLo: '#a795d1',        // 微阴影
+  closedLine: '#b7a6dc',
+  openBlank: '#f3effb',       // 空白棋盘底色（柔雾紫白）
+  openDigit: '#f9f7fd',       // 数字格底色
+  openGrid: '#e2daf2',        // 棋盘细网格
+  flagCloth: '#dcdfe6',       // 浅灰色旗帜
+  flagClothEdge: '#4b5563',   // 旗面细描边
+  flagPole: '#111116',        // 黑色旗杆与底座
+  fakeOpenBg: '#dff4f8',      // 假格底色（冰蓝绿，区分真实已翻开格）
+  fakeOpenBorder: '#0284c7',
+  fakeFlagCloth: '#38bdf8',   // 假旗颜色（天青蓝，区分真实黑杆灰旗）
+  fakeFlagPole: '#0369a1',
+  hoverAccent: '#4338ca',
+  mineBg: '#fca5a5',
+  hitMineBg: '#ef4444',
+  mineFg: '#1f1633',
+  wrongBg: '#f5d0fe',
+  wrongFg: '#9f1239'
+};
+
+let board = null;
+let boardSeq = -1;
+let interactMode = 'open';
+let tileSize = 24;
+let panX = 16;
+let panY = 16;
+let fittedOnce = false;
+let dragging = false;
+let dragMoved = 0;
+let lastMouse = { x: 0, y: 0 };
+let hoverCell = null;
+let noticeTimer = null;
+let highlightClosed = false;
+let highlightRaf = null;
+let unflaggedClosedCount = 0;
+const fakeMarks = new Map();
+let fakeBoardSig = null;
+
+let lastServerWarning = null;
+let serverRunning = false;
+let serverElapsedMs = 0;
+let lastSyncPerf = performance.now();
+let currentKitty = 'show';
+let diffSyncedOnce = false;
+
+const viewport = document.getElementById('viewport');
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const kittyImg = document.getElementById('kittyImg');
+for (const mood of ['show', 'meow', 'bomb', 'ljoy']) {
+  const preload = new Image();
+  preload.src = `/assets/${mood}.gif`;
+}
+
+function showNotice(text, isError = false) {
+  const el = document.getElementById('noticeBar');
+  if (!text) { el.classList.add('hidden'); return; }
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+  el.classList.remove('hidden');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => el.classList.add('hidden'), 4000);
+}
+
+function setKittyMood(mood) {
+  const target = `/assets/${mood}.gif`;
+  if (!kittyImg.getAttribute('src').endsWith(target)) {
+    kittyImg.src = target;
+  }
+}
+
+function setInteractMode(mode) {
+  interactMode = mode;
+  document.getElementById('modePan').classList.toggle('active', mode === 'pan');
+  document.getElementById('modeOpen').classList.toggle('active', mode === 'open');
+  document.getElementById('modeFlag').classList.toggle('active', mode === 'flag');
+  document.getElementById('modeFakeOpen').classList.toggle('fake-active', mode === 'fake_open');
+  document.getElementById('modeFakeFlag').classList.toggle('fake-active', mode === 'fake_flag');
+  viewport.style.cursor = mode === 'pan' ? 'grab' : 'crosshair';
+}
+
+function fakeKey(row, col) {
+  return `${row},${col}`;
+}
+
+function updateFakeButton() {
+  const btn = document.getElementById('btnClearFake');
+  btn.disabled = fakeMarks.size === 0;
+  btn.textContent = fakeMarks.size > 0 ? `🧹 清假标 (${fakeMarks.size})` : '🧹 清假标';
+}
+
+function clearFakeMarks() {
+  if (fakeMarks.size === 0) return;
+  fakeMarks.clear();
+  updateFakeButton();
+  drawBoard();
+  showNotice('已清空本地假旗与假格（未影响真实棋局）');
+}
+
+function toggleFakeMark(row, col, kind) {
+  const key = fakeKey(row, col);
+  if (fakeMarks.get(key) === kind) {
+    fakeMarks.delete(key);
+  } else {
+    fakeMarks.set(key, kind);
+  }
+  updateFakeButton();
+  drawBoard();
+}
+
+function pruneFakeMarks(b) {
+  if (!b || !Array.isArray(b.compact)) return;
+  const sig = `${b.rows}x${b.cols}`;
+  if (fakeBoardSig !== sig || b.status === 'ready') {
+    fakeBoardSig = sig;
+    if (fakeMarks.size > 0) fakeMarks.clear();
+    updateFakeButton();
+    return;
+  }
+  for (const [key] of [...fakeMarks.entries()]) {
+    const [r, c] = key.split(',').map(Number);
+    if (r < 0 || r >= b.rows || c < 0 || c >= b.cols || b.compact[r][c] !== '?') {
+      fakeMarks.delete(key);
+    }
+  }
+  updateFakeButton();
+}
+
+function onDiffChange() {
+  const isCustom = document.getElementById('diffSelect').value === 'c';
+  document.getElementById('customInputs').classList.toggle('hidden', !isCustom);
+}
+
+function formatDuration(ms) {
+  const clamped = Math.max(0, Math.floor(ms));
+  const minutes = Math.floor(clamped / 60000);
+  const seconds = Math.floor((clamped % 60000) / 100) / 10;
+  return `${String(minutes).padStart(2, '0')}:${seconds.toFixed(1).padStart(4, '0')}`;
+}
+
+function tickTimer() {
+  const ms = serverRunning ? serverElapsedMs + (performance.now() - lastSyncPerf) : serverElapsedMs;
+  document.getElementById('timerText').textContent = formatDuration(ms);
+}
+
+function applyServerState(data) {
+  if (!data) return;
+  if (!diffSyncedOnce && data.mode) {
+    diffSyncedOnce = true;
+    document.getElementById('diffSelect').value = data.mode;
+    if (data.mode === 'c' && data.rows && data.mine_number) {
+      document.getElementById('inSize').value = data.rows;
+      document.getElementById('inMines').value = data.mine_number;
+    }
+    onDiffChange();
+  }
+
+  document.getElementById('dimText').textContent = (data.rows && data.cols) ? `${data.rows}×${data.cols}` : '-';
+  document.getElementById('minesText').textContent = data.mines_remaining ?? '-';
+  if (typeof data.auto_flag === 'boolean') {
+    document.getElementById('chkAutoFlag').checked = data.auto_flag;
+  }
+
+  serverRunning = !!data.running;
+  serverElapsedMs = data.elapsed_ms || 0;
+  lastSyncPerf = performance.now();
+  tickTimer();
+
+  currentKitty = data.kitty || 'show';
+  if (!dragging) setKittyMood(currentKitty);
+
+  const pill = document.getElementById('phasePill');
+  const status = data.status || 'ready';
+  if (status === 'won') {
+    pill.textContent = '🎉 已胜利';
+    pill.className = 'phase-pill won';
+  } else if (status === 'lost') {
+    pill.textContent = '💥 已踩雷';
+    pill.className = 'phase-pill error';
+  } else if (status === 'playing') {
+    pill.textContent = '▶ 游戏中';
+    pill.className = 'phase-pill playing';
+  } else {
+    pill.textContent = '⏳ 待开局';
+    pill.className = 'phase-pill';
+  }
+
+  if (data.warning && data.warning !== lastServerWarning) {
+    lastServerWarning = data.warning;
+    showNotice(data.warning, true);
+  } else if (!data.warning) {
+    lastServerWarning = null;
+  }
+
+  if (data.leaderboard) {
+    renderLeaderboard(data.leaderboard, data.mode, !!data.used_auto_flag);
+  }
+
+  if (data.board) {
+    const dimChanged = !board || board.rows !== data.board.rows || board.cols !== data.board.cols;
+    board = data.board;
+    boardSeq = data.board_seq;
+    pruneFakeMarks(board);
+    unflaggedClosedCount = countUnflaggedClosed(board);
+    updateHighlightButton();
+    if (!fittedOnce || dimChanged) {
+      fittedOnce = true;
+      fitBoard();
+    } else {
+      drawBoard();
+    }
+  }
+}
+
+function renderLeaderboard(lb, currentMode, usedAutoFlag) {
+  const box = document.getElementById('leaderboardBox');
+  const groups = [
+    {
+      label: '🖐 手动榜（不自动标雷）',
+      isAuto: false,
+      cards: [
+        { mode: 'e', title: '简单 9×9 · 10雷', items: lb.easy || [] },
+        { mode: 'm', title: '中等 16×16 · 40雷', items: lb.medium || [] },
+      ],
+    },
+    {
+      label: '⚡ 自动标雷榜',
+      isAuto: true,
+      cards: [
+        { mode: 'e', title: '简单 9×9 · 10雷', items: lb.easy_auto || [] },
+        { mode: 'm', title: '中等 16×16 · 40雷', items: lb.medium_auto || [] },
+      ],
+    },
+  ];
+  box.innerHTML = '';
+  for (const grp of groups) {
+    const heading = document.createElement('div');
+    heading.className = 'lb-group-title';
+    heading.textContent = grp.label;
+    box.appendChild(heading);
+
+    for (const sec of grp.cards) {
+      const card = document.createElement('div');
+      const active = currentMode === sec.mode && usedAutoFlag === grp.isAuto;
+      card.className = active ? 'board-card current-mode' : 'board-card';
+      const h3 = document.createElement('h3');
+      h3.textContent = sec.title;
+      card.appendChild(h3);
+      if (sec.items.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'empty-tip';
+        p.textContent = '暂无记录';
+        card.appendChild(p);
+      } else {
+        const ol = document.createElement('ol');
+        for (const item of sec.items) {
+          const li = document.createElement('li');
+          const t = document.createElement('strong');
+          t.textContent = `${Number(item.time).toFixed(3)}s`;
+          const d = document.createElement('span');
+          d.className = 'date';
+          d.textContent = item.date;
+          li.appendChild(t);
+          li.appendChild(d);
+          ol.appendChild(li);
+        }
+        card.appendChild(ol);
+      }
+      box.appendChild(card);
+    }
+  }
+  if (lb.error) {
+    const err = document.createElement('p');
+    err.className = 'empty-tip';
+    err.style.color = 'var(--err)';
+    err.textContent = lb.error;
+    box.appendChild(err);
+  }
+}
+
+async function sendAction(type, extra = {}) {
+  try {
+    const res = await fetch('/api/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, ...extra }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      showNotice(data.error || '操作失败', true);
+    } else {
+      if (data.message) showNotice(data.message, false);
+      if (data.state) applyServerState(data.state);
+    }
+  } catch (err) {
+    showNotice('网络错误: ' + err.message, true);
+  }
+}
+
+function applyDifficulty() {
+  const mode = document.getElementById('diffSelect').value;
+  if (mode === 'c') {
+    sendAction('difficulty', {
+      mode,
+      size: Number(document.getElementById('inSize').value),
+      mines: Number(document.getElementById('inMines').value),
+    });
+  } else {
+    sendAction('difficulty', { mode });
+  }
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+  resizeCanvas();
+}
+
+function updateHighlightButton() {
+  const btn = document.getElementById('btnHighlightClosed');
+  btn.classList.toggle('beacon-active', highlightClosed);
+  btn.textContent = board ? `🔦 高亮未开 (${unflaggedClosedCount})` : '🔦 高亮未开';
+}
+
+function countUnflaggedClosed(b) {
+  if (!b || !Array.isArray(b.compact)) return 0;
+  let count = 0;
+  for (let r = 0; r < b.rows; r++) {
+    const line = b.compact[r];
+    for (let c = 0; c < b.cols; c++) {
+      if (line[c] === '?') count++;
+    }
+  }
+  return count;
+}
+
+function highlightTick() {
+  if (!highlightClosed) {
+    highlightRaf = null;
+    return;
+  }
+  drawBoard();
+  highlightRaf = requestAnimationFrame(highlightTick);
+}
+
+function toggleHighlightClosed() {
+  highlightClosed = !highlightClosed;
+  updateHighlightButton();
+  if (highlightClosed) {
+    if (!highlightRaf) highlightRaf = requestAnimationFrame(highlightTick);
+  } else {
+    if (highlightRaf) {
+      cancelAnimationFrame(highlightRaf);
+      highlightRaf = null;
+    }
+    drawBoard();
+  }
+}
+
+function resizeCanvas() {
+  const rect = viewport.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+  canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawBoard();
+}
+
+function fitBoard() {
+  if (!board) return;
+  const rect = viewport.getBoundingClientRect();
+  const pad = 24;
+  const zx = (rect.width - pad * 2) / board.cols;
+  const zy = (rect.height - pad * 2) / board.rows;
+  tileSize = Math.max(2, Math.min(36, Math.min(zx, zy)));
+  panX = (rect.width - board.cols * tileSize) / 2;
+  panY = (rect.height - board.rows * tileSize) / 2;
+  drawBoard();
+}
+
+function setZoom(px) {
+  const rect = viewport.getBoundingClientRect();
+  zoomAtPoint(px / tileSize, rect.width / 2, rect.height / 2);
+}
+
+function zoomAtCenter(factor) {
+  const rect = viewport.getBoundingClientRect();
+  zoomAtPoint(factor, rect.width / 2, rect.height / 2);
+}
+
+function zoomAtPoint(factor, cx, cy) {
+  const next = Math.max(2, Math.min(48, tileSize * factor));
+  const scale = next / tileSize;
+  panX = cx - (cx - panX) * scale;
+  panY = cy - (cy - panY) * scale;
+  tileSize = next;
+  drawBoard();
+}
+
+function cellAtClient(clientX, clientY) {
+  if (!board) return null;
+  const rect = viewport.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  const col = Math.floor((x - panX) / tileSize);
+  const row = Math.floor((y - panY) / tileSize);
+  if (row < 0 || row >= board.rows || col < 0 || col >= board.cols) return null;
+  return { row, col, ch: board.compact[row][col] };
+}
+
+function describeCell(ch, row, col) {
+  const fake = fakeMarks.get(fakeKey(row, col));
+  const suffix = fake === 'fake_flag' ? ' · 假旗(仅本地)' : (fake === 'fake_open' ? ' · 假格(仅本地)' : '');
+  if (ch === '?') return '未翻开' + suffix;
+  if (ch === 'F') return '旗帜';
+  if (ch === '*') return '地雷';
+  if (ch === '!') return '错旗';
+  if (ch === '0') return '空白';
+  return '数字 ' + ch;
+}
+
+function drawFakeOpenTile(x, y, s, showGlyph) {
+  ctx.fillStyle = PALETTE.fakeOpenBg;
+  ctx.fillRect(x, y, s, s);
+  ctx.save();
+  ctx.strokeStyle = PALETTE.fakeOpenBorder;
+  ctx.lineWidth = Math.max(1, Math.min(1.8, s * 0.08));
+  if (s >= 8) ctx.setLineDash([Math.max(2, s * 0.16), Math.max(1.5, s * 0.12)]);
+  ctx.strokeRect(x + 1, y + 1, Math.max(1, s - 2), Math.max(1, s - 2));
+  ctx.restore();
+  if (showGlyph) {
+    ctx.save();
+    ctx.strokeStyle = PALETTE.fakeOpenBorder;
+    ctx.lineWidth = Math.max(1.2, s * 0.08);
+    ctx.beginPath();
+    ctx.arc(x + s / 2, y + s / 2, s * 0.18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawFakeFlagTile(x, y, s, showBevel, bevel, showGlyph) {
+  drawClosedTile(x, y, s, showBevel, bevel);
+  if (!showGlyph) {
+    ctx.fillStyle = PALETTE.fakeFlagPole;
+    ctx.fillRect(x + s * 0.24, y + s * 0.18, Math.max(1.2, s * 0.18), Math.max(1.5, s * 0.64));
+    ctx.fillStyle = PALETTE.fakeFlagCloth;
+    ctx.fillRect(x + s * 0.42, y + s * 0.18, Math.max(1.2, s * 0.38), Math.max(1.2, s * 0.38));
+    return;
+  }
+  const poleW = Math.max(1.6, s * 0.09);
+  const poleX = x + s * 0.34;
+  const topY = y + s * 0.18;
+  const botY = y + s * 0.82;
+
+  ctx.fillStyle = PALETTE.fakeFlagCloth;
+  ctx.beginPath();
+  ctx.moveTo(poleX + poleW * 0.8, topY);
+  ctx.lineTo(x + s * 0.81, y + s * 0.36);
+  ctx.lineTo(poleX + poleW * 0.8, y + s * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.fakeFlagPole;
+  ctx.lineWidth = Math.max(0.8, s * 0.05);
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE.fakeFlagPole;
+  ctx.fillRect(poleX, topY, poleW, botY - topY);
+  const baseH = Math.max(1.6, s * 0.09);
+  ctx.fillRect(x + s * 0.22, botY - baseH, s * 0.56, baseH);
+}
+
+function drawClosedTile(x, y, s, showBevel, bevel) {
+  ctx.fillStyle = PALETTE.closedFill;
+  ctx.fillRect(x, y, s, s);
+  if (showBevel) {
+    ctx.fillStyle = PALETTE.closedHi;
+    ctx.fillRect(x, y, s, bevel);
+    ctx.fillRect(x, y, bevel, s);
+    ctx.fillStyle = PALETTE.closedLo;
+    ctx.fillRect(x, y + s - bevel, s, bevel);
+    ctx.fillRect(x + s - bevel, y, bevel, s);
+  } else if (s >= 3.5) {
+    ctx.strokeStyle = PALETTE.closedLine;
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(x, y, s, s);
+  }
+}
+
+function drawFlagGlyph(x, y, s, showBevel, bevel) {
+  drawClosedTile(x, y, s, showBevel, bevel);
+
+  const poleW = Math.max(1.6, s * 0.09);
+  const poleX = x + s * 0.34;
+  const topY = y + s * 0.18;
+  const botY = y + s * 0.82;
+
+  // 浅灰色三角形旗帜
+  ctx.fillStyle = PALETTE.flagCloth;
+  ctx.beginPath();
+  ctx.moveTo(poleX + poleW * 0.8, topY);
+  ctx.lineTo(x + s * 0.81, y + s * 0.36);
+  ctx.lineTo(poleX + poleW * 0.8, y + s * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.flagClothEdge;
+  ctx.lineWidth = Math.max(0.7, s * 0.04);
+  ctx.stroke();
+
+  // 黑色旗杆与底座
+  ctx.fillStyle = PALETTE.flagPole;
+  ctx.fillRect(poleX, topY, poleW, botY - topY);
+  const baseH = Math.max(1.6, s * 0.09);
+  ctx.fillRect(x + s * 0.22, botY - baseH, s * 0.56, baseH);
+}
+
+function drawBoard() {
+  const rect = viewport.getBoundingClientRect();
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  document.getElementById('zoomHud').textContent = `格子: ${tileSize.toFixed(1)}px`;
+  if (!board) {
+    ctx.fillStyle = '#6c618a';
+    ctx.font = `500 14px ${BOARD_FONT}`;
+    ctx.fillText('正在等待棋盘数据…', 24, 36);
+    return;
+  }
+
+  const s = tileSize;
+  const r0 = Math.max(0, Math.floor(-panY / s));
+  const r1 = Math.min(board.rows - 1, Math.ceil((rect.height - panY) / s));
+  const c0 = Math.max(0, Math.floor(-panX / s));
+  const c1 = Math.min(board.cols - 1, Math.ceil((rect.width - panX) / s));
+
+  const showBevel = s >= 7;
+  const showGlyph = s >= 10;
+  const bevel = Math.max(1, Math.floor(s * 0.1));
+  const hitRow = Array.isArray(board.hit_cell) ? board.hit_cell[0] : -1;
+  const hitCol = Array.isArray(board.hit_cell) ? board.hit_cell[1] : -1;
+
+  if (showGlyph) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${Math.max(9, Math.floor(s * 0.62))}px ${BOARD_FONT}`;
+  }
+
+  for (let r = r0; r <= r1; r++) {
+    const line = board.compact[r];
+    const y = panY + r * s;
+    for (let c = c0; c <= c1; c++) {
+      const ch = line[c];
+      const x = panX + c * s;
+
+      if (ch === '?') {
+        const fake = fakeMarks.get(fakeKey(r, c));
+        if (fake === 'fake_open') {
+          drawFakeOpenTile(x, y, s, showGlyph);
+        } else if (fake === 'fake_flag') {
+          drawFakeFlagTile(x, y, s, showBevel, bevel, showGlyph);
+        } else {
+          drawClosedTile(x, y, s, showBevel, bevel);
+        }
+      } else if (ch === 'F') {
+        if (showGlyph) {
+          drawFlagGlyph(x, y, s, showBevel, bevel);
+        } else {
+          drawClosedTile(x, y, s, showBevel, bevel);
+          ctx.fillStyle = PALETTE.flagPole;
+          ctx.fillRect(x + s * 0.24, y + s * 0.18, Math.max(1.2, s * 0.18), Math.max(1.5, s * 0.64));
+          ctx.fillStyle = PALETTE.flagCloth;
+          ctx.fillRect(x + s * 0.42, y + s * 0.18, Math.max(1.2, s * 0.38), Math.max(1.2, s * 0.38));
+        }
+      } else if (ch === '!') {
+        ctx.fillStyle = PALETTE.wrongBg;
+        ctx.fillRect(x, y, s, s);
+        if (showGlyph) {
+          ctx.fillStyle = PALETTE.wrongFg;
+          ctx.fillText('✕', x + s / 2, y + s / 2 + 0.5);
+        }
+      } else if (ch === '*') {
+        ctx.fillStyle = (r === hitRow && c === hitCol) ? PALETTE.hitMineBg : PALETTE.mineBg;
+        ctx.fillRect(x, y, s, s);
+        if (s >= 4) {
+          ctx.strokeStyle = PALETTE.openGrid;
+          ctx.lineWidth = 0.6;
+          ctx.strokeRect(x, y, s, s);
+        }
+        if (showGlyph) {
+          ctx.fillStyle = PALETTE.mineFg;
+          ctx.fillText('●', x + s / 2, y + s / 2 + 0.5);
+        }
+      } else {
+        ctx.fillStyle = ch === '0' ? PALETTE.openBlank : PALETTE.openDigit;
+        ctx.fillRect(x, y, s, s);
+        if (s >= 4) {
+          ctx.strokeStyle = PALETTE.openGrid;
+          ctx.lineWidth = 0.6;
+          ctx.strokeRect(x, y, s, s);
+        }
+        if (ch !== '0') {
+          ctx.fillStyle = NUM_COLORS[ch] || '#27203b';
+          if (showGlyph) {
+            ctx.fillText(ch, x + s / 2, y + s / 2 + 0.5);
+          } else {
+            ctx.fillRect(x + s * 0.24, y + s * 0.24, Math.max(1.2, s * 0.52), Math.max(1.2, s * 0.52));
+          }
+        }
+      }
+    }
+  }
+
+  if (highlightClosed) {
+    // 聚光压暗已翻开和已标旗区域，再用高对比呼吸金橙光圈凸显所有未开且未标旗格
+    ctx.fillStyle = 'rgba(24, 18, 44, 0.64)';
+    ctx.fillRect(0, 0, rect.width, rect.height);
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 220);
+    const haloPad = Math.max(4, s * 0.45) + pulse * Math.max(2, s * 0.25);
+    const ringW = Math.max(1.5, Math.min(3, s * 0.15));
+
+    for (let r = r0; r <= r1; r++) {
+      const line = board.compact[r];
+      const y = panY + r * s;
+      for (let c = c0; c <= c1; c++) {
+        if (line[c] !== '?') continue;
+        const x = panX + c * s;
+        ctx.fillStyle = `rgba(251, 146, 60, ${0.22 + 0.22 * pulse})`;
+        ctx.fillRect(x - haloPad, y - haloPad, s + haloPad * 2, s + haloPad * 2);
+
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = ringW;
+        ctx.strokeRect(x - haloPad * 0.55, y - haloPad * 0.55, s + haloPad * 1.1, s + haloPad * 1.1);
+
+        ctx.fillStyle = pulse > 0.5 ? '#fde047' : '#facc15';
+        ctx.fillRect(x, y, s, s);
+        if (s >= 4) {
+          ctx.strokeStyle = '#fffbeb';
+          ctx.lineWidth = Math.max(0.8, s * 0.08);
+          ctx.strokeRect(x, y, s, s);
+        }
+        const fake = fakeMarks.get(fakeKey(r, c));
+        if (fake === 'fake_open') {
+          drawFakeOpenTile(x, y, s, showGlyph);
+        } else if (fake === 'fake_flag') {
+          drawFakeFlagTile(x, y, s, showBevel, bevel, showGlyph);
+        }
+      }
+    }
+  }
+
+  if (hoverCell) {
+    ctx.strokeStyle = PALETTE.hoverAccent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(panX + hoverCell.col * s + 1, panY + hoverCell.row * s + 1, Math.max(2, s - 2), Math.max(2, s - 2));
+  }
+}
+
+const kittyBtn = document.getElementById('kittyBtn');
+kittyBtn.addEventListener('mousedown', () => {
+  if (currentKitty === 'show') setKittyMood('meow');
+});
+kittyBtn.addEventListener('mouseup', () => setKittyMood(currentKitty));
+kittyBtn.addEventListener('mouseleave', () => setKittyMood(currentKitty));
+
+viewport.addEventListener('contextmenu', e => e.preventDefault());
+viewport.addEventListener('mousedown', e => {
+  if (e.button !== 0 && e.button !== 2) return;
+  dragging = true;
+  dragMoved = 0;
+  lastMouse = { x: e.clientX, y: e.clientY };
+  if (interactMode === 'pan' || e.button === 2) viewport.style.cursor = 'grabbing';
+  if (currentKitty === 'show') setKittyMood('meow');
+});
+window.addEventListener('mousemove', e => {
+  if (dragging) {
+    const dx = e.clientX - lastMouse.x;
+    const dy = e.clientY - lastMouse.y;
+    dragMoved += Math.abs(dx) + Math.abs(dy);
+    lastMouse = { x: e.clientX, y: e.clientY };
+    if (interactMode === 'pan' || dragMoved > 5) {
+      panX += dx;
+      panY += dy;
+      drawBoard();
+      return;
+    }
+  }
+  const rect = viewport.getBoundingClientRect();
+  if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+    const nextHover = cellAtClient(e.clientX, e.clientY);
+    const changed = (!!nextHover !== !!hoverCell) || (nextHover && hoverCell && (nextHover.row !== hoverCell.row || nextHover.col !== hoverCell.col));
+    hoverCell = nextHover;
+    document.getElementById('hoverHud').textContent = hoverCell
+      ? `坐标: (${hoverCell.row}, ${hoverCell.col}) · ${describeCell(hoverCell.ch, hoverCell.row, hoverCell.col)}`
+      : '坐标: -';
+    if (changed) drawBoard();
+  }
+});
+window.addEventListener('mouseup', e => {
+  if (!dragging) return;
+  const wasDrag = dragMoved > 5;
+  dragging = false;
+  setKittyMood(currentKitty);
+  viewport.style.cursor = interactMode === 'pan' ? 'grab' : 'crosshair';
+  if (wasDrag) return;
+  const cell = cellAtClient(e.clientX, e.clientY);
+  if (!cell) return;
+
+  // 本地假旗 / 假开格：完全只在本地画布做标记，绝不改变真实棋盘状态
+  if (interactMode === 'fake_open' || interactMode === 'fake_flag') {
+    if (cell.ch !== '?') return;
+    if (e.button === 2 || (e.button === 0 && interactMode === 'fake_flag')) {
+      toggleFakeMark(cell.row, cell.col, 'fake_flag');
+    } else if (e.button === 0 && interactMode === 'fake_open') {
+      toggleFakeMark(cell.row, cell.col, 'fake_open');
+    }
+    return;
+  }
+
+  if (e.button === 2 || (e.button === 0 && interactMode === 'flag')) {
+    if (cell.ch === '?' || cell.ch === 'F') {
+      sendAction('flag', { row: cell.row, col: cell.col });
+    } else if (e.button === 2 && cell.ch >= '1' && cell.ch <= '8') {
+      sendAction('chord', { row: cell.row, col: cell.col });
+    }
+  } else if (e.button === 0 && interactMode === 'open') {
+    sendAction('open', { row: cell.row, col: cell.col });
+  }
+});
+viewport.addEventListener('wheel', e => {
+  e.preventDefault();
+  const rect = viewport.getBoundingClientRect();
+  zoomAtPoint(e.deltaY < 0 ? 1.15 : 0.87, e.clientX - rect.left, e.clientY - rect.top);
+}, { passive: false });
+
+async function pollState() {
+  try {
+    const res = await fetch('/api/state?since=' + boardSeq);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    applyServerState(data);
+  } catch (err) {
+    const pill = document.getElementById('phasePill');
+    pill.textContent = '🔌 连接断开';
+    pill.className = 'phase-pill error';
+    showNotice('连接已断开，正在重连…', true);
+  }
+}
+
+window.addEventListener('keydown', e => {
+  if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === 'h' || e.key === 'H') toggleHighlightClosed();
+});
+window.addEventListener('resize', resizeCanvas);
+setInteractMode('open');
+resizeCanvas();
+pollState();
+setInterval(pollState, 600);
+setInterval(tickTimer, 100);
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+test_100_real_widget_games_win_loss_and_terminal_lock (__main__.GuiPlaytest.test_100_real_widget_games_win_loss_and_terminal_lock) ... ok
+test_actual_board_size_matches_selected_difficulty (__main__.GuiPlaytest.test_actual_board_size_matches_selected_difficulty) ... ok
+test_actual_event_four_marks_protection_and_restart (__main__.GuiPlaytest.test_actual_event_four_marks_protection_and_restart) ... ok
+test_custom_large_board_is_reachable_within_screen (__main__.GuiPlaytest.test_custom_large_board_is_reachable_within_screen) ... ok
+test_scroll_bottom_corner_and_resize (__main__.GuiPlaytest.test_scroll_bottom_corner_and_resize) ... ok
+test_timer_follows_wall_clock_and_cancels_on_restart (__main__.GuiPlaytest.test_timer_follows_wall_clock_and_cancels_on_restart) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 104.759s
+
+OK
