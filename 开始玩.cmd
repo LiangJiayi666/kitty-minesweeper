@@ -2,25 +2,30 @@
 setlocal
 cd /d "%~dp0"
 
-if exist "%~dp0runtime\python.exe" (
-    "%~dp0runtime\python.exe" kittYminesweeper_for_wxz.py
-    goto :done
-)
+if exist "%~dp0runtime\python.exe" goto use_runtime
 
-python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" >nul 2>nul
-if not errorlevel 1 (
-    python kittYminesweeper_for_wxz.py
-    goto :done
-)
+where python >nul 2>nul
+if errorlevel 1 goto try_py
+python -c "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)" >nul 2>nul
+if errorlevel 1 goto try_py
+python kittYminesweeper_for_wxz.py %*
+goto done
 
-py -3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)" >nul 2>nul
-if not errorlevel 1 (
-    py -3 kittYminesweeper_for_wxz.py
-    goto :done
-)
+:try_py
+where py >nul 2>nul
+if errorlevel 1 goto missing
+py -3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)" >nul 2>nul
+if errorlevel 1 goto missing
+py -3 kittYminesweeper_for_wxz.py %*
+goto done
 
-echo 未检测到可用的 Python 3.8+ 运行环境。
-echo 请下载包含 runtime 的完整压缩包，或安装 Python 3 后重试（无需安装任何第三方库）。
+:use_runtime
+"%~dp0runtime\python.exe" kittYminesweeper_for_wxz.py %*
+goto done
+
+:missing
+echo Python 3.8+ was not found on this computer.
+echo Please use the full zip package with the runtime folder, or install Python 3.
 pause
 exit /b 1
 
